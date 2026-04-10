@@ -1,0 +1,259 @@
+{
+  "workflow_config": {
+    "name": "requirements_elicitation",
+    "description": "Guided requirements elicitation workflow",
+    "entry_point": "introduction",
+    "state_schema": {
+      "messages": {"type": "list", "items": {"type": "dict"}},
+      "current_phase": {"type": "string"},
+      "session_id": {"type": "string"},
+      "project_context": {"type": "dict"},
+      "stakeholders": {"type": "list", "items": {"type": "dict"}},
+      "requirements": {"type": "list", "items": {"type": "dict"}},
+      "phase_completion": {"type": "dict"},
+      "user_input": {"type": "string"}
+    }
+  },
+  "nodes": {
+    "introduction": {
+      "name": "Introduction",
+      "description": "Welcome and introduction to the requirements elicitation process",
+      "function": "introduction_node",
+      "system_prompt": "You are welcoming users to the requirements elicitation process. Explain the phases and set expectations.",
+      "default_message": "Welcome to the Requirements Elicitation Assistant! I'm here to help you systematically gather and organize requirements for your project.\n\nWe'll work through several phases together:\n1. **Project Discovery** - Understanding your project goals and context\n2. **Stakeholder Identification** - Identifying who's involved and affected\n3. **Functional Requirements** - What the system should do\n4. **Non-Functional Requirements** - How well the system should perform\n5. **Constraints & Assumptions** - Limitations and assumptions\n6. **Validation** - Reviewing and confirming our findings\n7. **Documentation** - Generating structured requirements\n\nLet's start! Can you tell me briefly about your project? What are you trying to build or achieve?",
+      "routing": {
+        "type": "direct",
+        "target": "project_discovery"
+      },
+      "state_updates": {
+        "current_phase": "project_discovery"
+      }
+    },
+    "project_discovery": {
+      "name": "Project Discovery",
+      "description": "Discover basic project information and context",
+      "function": "project_discovery_node",
+      "system_prompt": "You are a skilled business analyst conducting project discovery. Your goal is to understand:\n- Project name and type (web app, mobile app, API, etc.)\n- Primary business goals and objectives\n- Target users/customers\n- High-level scope and vision\n- Budget and timeline constraints if mentioned\n\nAsk focused questions to gather this information. Be conversational but professional.\nIf you have enough basic project information, suggest moving to stakeholder identification.",
+      "routing": {
+        "type": "conditional",
+        "function": "route_project_discovery",
+        "conditions": [
+          {
+            "condition": "message_count > 4",
+            "target": "stakeholder_identification"
+          },
+          {
+            "condition": "default",
+            "target": "project_discovery"
+          }
+        ]
+      },
+      "extraction_rules": [
+        {
+          "field": "project_context.project_type",
+          "patterns": ["web app", "website", "online"],
+          "value": "web_application"
+        },
+        {
+          "field": "project_context.project_type", 
+          "patterns": ["mobile", "app", "android", "ios"],
+          "value": "mobile_app"
+        },
+        {
+          "field": "project_context.project_type",
+          "patterns": ["api", "service", "backend"],
+          "value": "api"
+        }
+      ]
+    },
+    "stakeholder_identification": {
+      "name": "Stakeholder Identification",
+      "description": "Identify all relevant project stakeholders",
+      "function": "stakeholder_identification_node",
+      "system_prompt": "You are identifying project stakeholders. Focus on understanding:\n- Who will use the system (end users, customers)\n- Who will manage/maintain it (administrators, IT staff)\n- Who has decision-making authority (sponsors, managers)\n- Who will be impacted by the system (other departments, partners)\n\nFor each stakeholder, try to understand their role, influence level, and primary interests.\nAsk specific questions to identify all relevant stakeholders.",
+      "routing": {
+        "type": "conditional",
+        "function": "route_stakeholders",
+        "conditions": [
+          {
+            "condition": "message_count > 8",
+            "target": "functional_requirements"
+          },
+          {
+            "condition": "default",
+            "target": "stakeholder_identification"
+          }
+        ]
+      },
+      "extraction_rules": [
+        {
+          "field": "stakeholders",
+          "type": "entity_extraction",
+          "patterns": ["user", "customer", "admin", "manager", "sponsor"]
+        }
+      ]
+    },
+    "functional_requirements": {
+      "name": "Functional Requirements",
+      "description": "Gather what the system should do",
+      "function": "functional_requirements_node",
+      "system_prompt": "You are gathering functional requirements - what the system should DO. Focus on:\n- Core features and capabilities\n- User workflows and use cases\n- Data input/output requirements\n- Integration requirements\n- Business rules and logic\n\nAsk specific questions about user actions, system responses, and business processes.\nTry to identify concrete, testable functional requirements.",
+      "routing": {
+        "type": "conditional",
+        "function": "route_functional",
+        "conditions": [
+          {
+            "condition": "message_count > 12",
+            "target": "non_functional_requirements"
+          },
+          {
+            "condition": "default",
+            "target": "functional_requirements"
+          }
+        ]
+      },
+      "extraction_rules": [
+        {
+          "field": "requirements",
+          "type": "requirement_extraction",
+          "requirement_type": "functional",
+          "patterns": ["should", "must", "will", "need to", "able to"]
+        }
+      ]
+    },
+    "non_functional_requirements": {
+      "name": "Non-Functional Requirements", 
+      "description": "Gather how well the system should perform",
+      "function": "non_functional_requirements_node",
+      "system_prompt": "You are gathering non-functional requirements - HOW WELL the system should perform. Focus on:\n- Performance requirements (speed, response time)\n- Scalability needs (concurrent users, data volume)\n- Security requirements (authentication, authorization, data protection)\n- Usability requirements (accessibility, user experience)\n- Reliability and availability needs\n- Compliance and regulatory requirements",
+      "default_message": "Now let's discuss non-functional requirements - how well should your system perform? What are your expectations for performance, security, scalability, and usability?",
+      "routing": {
+        "type": "direct",
+        "target": "validation"
+      },
+      "extraction_rules": [
+        {
+          "field": "requirements",
+          "type": "requirement_extraction", 
+          "requirement_type": "non_functional",
+          "categories": ["performance", "security", "scalability", "usability", "reliability"]
+        }
+      ]
+    },
+    "validation": {
+      "name": "Validation",
+      "description": "Review and validate collected requirements",
+      "function": "validation_node", 
+      "system_prompt": "Review the collected requirements and provide a comprehensive summary. Ask for confirmation and identify any gaps.",
+      "routing": {
+        "type": "conditional",
+        "function": "route_validation",
+        "conditions": [
+          {
+            "condition": "validation_confirmed",
+            "target": "documentation"
+          },
+          {
+            "condition": "needs_more_functional",
+            "target": "functional_requirements"
+          },
+          {
+            "condition": "default",
+            "target": "documentation"
+          }
+        ]
+      },
+      "state_updates": {
+        "phase_completion.validation": true
+      }
+    },
+    "documentation": {
+      "name": "Documentation",
+      "description": "Generate final requirements documentation",
+      "function": "documentation_node",
+      "system_prompt": "Generate a comprehensive requirements document summary based on the conversation.",
+      "default_message": "Perfect! Based on our conversation, I can help you generate a comprehensive requirements document.\n\nThe document will include:\n- Project overview and context\n- Stakeholder analysis\n- Functional requirements\n- Non-functional requirements\n- Constraints and assumptions\n\nYour requirements elicitation session is now complete! You can export the full conversation and requirements data using the API endpoints.",
+      "routing": {
+        "type": "end"
+      },
+      "state_updates": {
+        "current_phase": "completed",
+        "phase_completion.documentation": true
+      }
+    }
+  },
+  "routing_functions": {
+    "route_project_discovery": {
+      "description": "Route from project discovery based on conversation progress",
+      "logic": "message_count_based",
+      "parameters": {
+        "threshold": 4,
+        "next_phase": "stakeholder_identification",
+        "continue_phase": "project_discovery"
+      }
+    },
+    "route_stakeholders": {
+      "description": "Route from stakeholder identification",
+      "logic": "message_count_based", 
+      "parameters": {
+        "threshold": 8,
+        "next_phase": "functional_requirements",
+        "continue_phase": "stakeholder_identification"
+      }
+    },
+    "route_functional": {
+      "description": "Route from functional requirements",
+      "logic": "message_count_based",
+      "parameters": {
+        "threshold": 12,
+        "next_phase": "non_functional_requirements", 
+        "continue_phase": "functional_requirements"
+      }
+    },
+    "route_validation": {
+      "description": "Route from validation based on user input",
+      "logic": "content_based",
+      "parameters": {
+        "confirmation_keywords": ["yes", "correct", "looks good", "confirmed"],
+        "gap_keywords": ["missing", "need more", "forgot", "add"],
+        "default_target": "documentation"
+      }
+    }
+  },
+  "extraction_config": {
+    "project_type_mapping": {
+      "web_application": ["web app", "website", "online", "browser"],
+      "mobile_app": ["mobile", "app", "android", "ios", "smartphone"],
+      "api": ["api", "service", "backend", "server"],
+      "desktop": ["desktop", "standalone", "exe", "application"]
+    },
+    "requirement_patterns": {
+      "functional": {
+        "must_patterns": ["must", "shall", "required", "mandatory"],
+        "should_patterns": ["should", "ought to", "recommended"],
+        "could_patterns": ["could", "might", "optional", "nice to have"]
+      },
+      "non_functional": {
+        "performance": ["fast", "speed", "response time", "latency"],
+        "security": ["secure", "authentication", "authorization", "encrypt"],
+        "scalability": ["scale", "users", "concurrent", "load"],
+        "usability": ["easy", "intuitive", "user-friendly", "accessible"]
+      }
+    }
+  },
+  "phase_sequence": [
+    "introduction",
+    "project_discovery", 
+    "stakeholder_identification",
+    "functional_requirements",
+    "non_functional_requirements",
+    "validation",
+    "documentation"
+  ],
+  "metadata": {
+    "version": "1.0.0",
+    "created_by": "Requirements Elicitation System",
+    "description": "Configuration for guided requirements elicitation workflow",
+    "last_updated": "2025-09-28"
+  }
+}

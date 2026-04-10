@@ -1,0 +1,7 @@
+{
+  "dependencies": ["."],
+  "graphs": {
+    "requirements_elicitation": "./configurable_workflow.py:workflow"
+  },
+  "env": ".env"
+}

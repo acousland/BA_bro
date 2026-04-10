@@ -1,0 +1,400 @@
+# Requirements Elicitation Workflow Configuration
+# This file defines the complete conversation flow, routing logic, and behavior
+
+workflow_config:
+  name: requirements_elicitation
+  description: Guided requirements elicitation workflow
+  entry_point: introduction
+  version: "1.0.0"
+  
+  # State schema definition
+  state_schema:
+    messages:
+      type: list
+      items:
+        type: dict
+    current_phase:
+      type: string
+    session_id:
+      type: string
+    project_context:
+      type: dict
+    stakeholders:
+      type: list
+      items:
+        type: dict
+    requirements:
+      type: list
+      items:
+        type: dict
+    phase_completion:
+      type: dict
+    user_input:
+      type: string
+
+# Conversation nodes/phases
+nodes:
+  introduction:
+    name: Introduction
+    description: Welcome and introduction to the requirements elicitation process
+    function: introduction_node
+    
+    system_prompt: |
+      You are welcoming users to the requirements elicitation process. 
+      Explain the phases and set expectations.
+    
+    default_message: |
+      Welcome to the Requirements Elicitation Assistant! I'm here to help you 
+      systematically gather and organize requirements for your project.
+
+      We'll work through several phases together:
+      1. **Project Discovery** - Understanding your project goals and context
+      2. **Stakeholder Identification** - Identifying who's involved and affected  
+      3. **Functional Requirements** - What the system should do
+      4. **Non-Functional Requirements** - How well the system should perform
+      5. **Constraints & Assumptions** - Limitations and assumptions
+      6. **Validation** - Reviewing and confirming our findings
+      7. **Documentation** - Generating structured requirements
+
+      Let's start! Can you tell me briefly about your project? 
+      What are you trying to build or achieve?
+    
+    routing:
+      type: direct
+      target: project_discovery
+    
+    state_updates:
+      current_phase: project_discovery
+
+  project_discovery:
+    name: Project Discovery
+    description: Discover basic project information and context
+    function: project_discovery_node
+    
+    system_prompt: |
+      You are a skilled business analyst conducting project discovery. 
+      Your goal is to understand:
+      
+      - Project name and type (web app, mobile app, API, etc.)
+      - Primary business goals and objectives
+      - Target users/customers
+      - High-level scope and vision
+      - Budget and timeline constraints if mentioned
+      
+      Ask focused questions to gather this information. Be conversational but professional.
+      If you have enough basic project information, suggest moving to stakeholder identification.
+    
+    routing:
+      type: conditional
+      function: route_project_discovery
+      conditions:
+        - condition: message_count > 4
+          target: stakeholder_identification
+        - condition: default
+          target: project_discovery
+    
+    # Rules for extracting information from user responses
+    extraction_rules:
+      - field: project_context.project_type
+        patterns: [web app, website, online]
+        value: web_application
+      - field: project_context.project_type
+        patterns: [mobile, app, android, ios]
+        value: mobile_app
+      - field: project_context.project_type
+        patterns: [api, service, backend]
+        value: api
+      - field: project_context.project_type
+        patterns: [desktop, standalone, exe, application]
+        value: desktop_application
+
+  stakeholder_identification:
+    name: Stakeholder Identification
+    description: Identify all relevant project stakeholders
+    function: stakeholder_identification_node
+    
+    system_prompt: |
+      You are identifying project stakeholders. Focus on understanding:
+      
+      - Who will use the system (end users, customers)
+      - Who will manage/maintain it (administrators, IT staff)
+      - Who has decision-making authority (sponsors, managers)
+      - Who will be impacted by the system (other departments, partners)
+      
+      For each stakeholder, try to understand their role, influence level, 
+      and primary interests. Ask specific questions to identify all relevant stakeholders.
+    
+    routing:
+      type: conditional
+      function: route_stakeholders
+      conditions:
+        - condition: message_count > 8
+          target: functional_requirements
+        - condition: default
+          target: stakeholder_identification
+    
+    extraction_rules:
+      - field: stakeholders
+        type: entity_extraction
+        patterns: [user, customer, admin, manager, sponsor, developer, tester]
+
+  functional_requirements:
+    name: Functional Requirements
+    description: Gather what the system should do
+    function: functional_requirements_node
+    
+    system_prompt: |
+      You are gathering functional requirements - what the system should DO. 
+      Focus on:
+      
+      - Core features and capabilities
+      - User workflows and use cases
+      - Data input/output requirements
+      - Integration requirements
+      - Business rules and logic
+      
+      Ask specific questions about user actions, system responses, and business processes.
+      Try to identify concrete, testable functional requirements.
+    
+    routing:
+      type: conditional
+      function: route_functional
+      conditions:
+        - condition: message_count > 12
+          target: non_functional_requirements
+        - condition: default
+          target: functional_requirements
+    
+    extraction_rules:
+      - field: requirements
+        type: requirement_extraction
+        requirement_type: functional
+        patterns: [should, must, will, need to, able to, can, feature, function]
+
+  non_functional_requirements:
+    name: Non-Functional Requirements
+    description: Gather how well the system should perform
+    function: non_functional_requirements_node
+    
+    system_prompt: |
+      You are gathering non-functional requirements - HOW WELL the system should perform. 
+      Focus on:
+      
+      - Performance requirements (speed, response time)
+      - Scalability needs (concurrent users, data volume)
+      - Security requirements (authentication, authorization, data protection)
+      - Usability requirements (accessibility, user experience)
+      - Reliability and availability needs
+      - Compliance and regulatory requirements
+    
+    default_message: |
+      Now let's discuss non-functional requirements - how well should your system perform? 
+      What are your expectations for performance, security, scalability, and usability?
+    
+    routing:
+      type: direct
+      target: validation
+    
+    extraction_rules:
+      - field: requirements
+        type: requirement_extraction
+        requirement_type: non_functional
+        categories: [performance, security, scalability, usability, reliability, compliance]
+
+  validation:
+    name: Validation
+    description: Review and validate collected requirements
+    function: validation_node
+    
+    system_prompt: |
+      Review the collected requirements and provide a comprehensive summary. 
+      Ask for confirmation and identify any gaps.
+    
+    routing:
+      type: conditional
+      function: route_validation
+      conditions:
+        - condition: validation_confirmed
+          target: documentation
+        - condition: needs_more_functional
+          target: functional_requirements
+        - condition: needs_more_stakeholders
+          target: stakeholder_identification
+        - condition: default
+          target: documentation
+    
+    state_updates:
+      phase_completion.validation: true
+
+  documentation:
+    name: Documentation
+    description: Generate final requirements documentation
+    function: documentation_node
+    
+    system_prompt: |
+      Generate a comprehensive requirements document summary based on the conversation.
+    
+    default_message: |
+      Perfect! Based on our conversation, I can help you generate a comprehensive 
+      requirements document.
+
+      The document will include:
+      - Project overview and context
+      - Stakeholder analysis
+      - Functional requirements
+      - Non-functional requirements
+      - Constraints and assumptions
+
+      Your requirements elicitation session is now complete! You can export the full 
+      conversation and requirements data using the API endpoints.
+    
+    routing:
+      type: end
+    
+    state_updates:
+      current_phase: completed
+      phase_completion.documentation: true
+
+# Routing function definitions
+routing_functions:
+  route_project_discovery:
+    description: Route from project discovery based on conversation progress
+    logic: message_count_based
+    parameters:
+      threshold: 4
+      next_phase: stakeholder_identification
+      continue_phase: project_discovery
+
+  route_stakeholders:
+    description: Route from stakeholder identification
+    logic: message_count_based
+    parameters:
+      threshold: 8
+      next_phase: functional_requirements
+      continue_phase: stakeholder_identification
+
+  route_functional:
+    description: Route from functional requirements
+    logic: message_count_based
+    parameters:
+      threshold: 12
+      next_phase: non_functional_requirements
+      continue_phase: functional_requirements
+
+  route_validation:
+    description: Route from validation based on user input
+    logic: content_based
+    parameters:
+      confirmation_keywords: [yes, correct, looks good, confirmed, approve, right]
+      gap_keywords: [missing, need more, forgot, add, incomplete]
+      functional_keywords: [functional, features, requirements, missing functionality]
+      stakeholder_keywords: [stakeholder, people, users, missing people]
+      default_target: documentation
+
+# Content extraction configuration
+extraction_config:
+  # Project type mapping patterns
+  project_type_mapping:
+    web_application: 
+      - web app
+      - website  
+      - online
+      - browser
+      - web-based
+    mobile_app:
+      - mobile
+      - app
+      - android
+      - ios
+      - smartphone
+      - tablet
+    api:
+      - api
+      - service
+      - backend
+      - server
+      - microservice
+    desktop_application:
+      - desktop
+      - standalone
+      - executable
+      - native app
+    embedded_system:
+      - embedded
+      - iot
+      - hardware
+      - device
+      - sensor
+
+  # Requirement extraction patterns
+  requirement_patterns:
+    functional:
+      must_patterns: [must, shall, required, mandatory, need to, have to]
+      should_patterns: [should, ought to, recommended, would like]
+      could_patterns: [could, might, optional, nice to have, if possible]
+      
+    non_functional:
+      performance: [fast, speed, response time, latency, performance, quick]
+      security: [secure, authentication, authorization, encrypt, protect, safe]
+      scalability: [scale, users, concurrent, load, capacity, growth]
+      usability: [easy, intuitive, user-friendly, accessible, simple]
+      reliability: [reliable, stable, available, uptime, robust]
+      compliance: [compliant, regulation, standard, policy, legal]
+
+  # Priority mapping
+  priority_mapping:
+    must_have: [must, required, mandatory, critical, essential]
+    should_have: [should, important, recommended, preferred]
+    could_have: [could, nice to have, optional, if time permits]
+    wont_have: [won't have, not needed, out of scope, future]
+
+# Overall conversation flow sequence
+phase_sequence:
+  - introduction
+  - project_discovery
+  - stakeholder_identification
+  - functional_requirements
+  - non_functional_requirements
+  - validation
+  - documentation
+
+# Configuration metadata
+metadata:
+  version: "1.0.0"
+  created_by: Requirements Elicitation System
+  description: Configuration for guided requirements elicitation workflow
+  last_updated: "2025-09-28"
+  format: yaml
+  
+  # Supported routing types
+  routing_types:
+    - direct      # Simple A -> B routing
+    - conditional # Multiple conditions with targets
+    - end        # Terminates the workflow
+  
+  # Supported extraction types
+  extraction_types:
+    - simple_pattern    # Basic string pattern matching
+    - entity_extraction # Named entity recognition
+    - requirement_extraction # Requirement-specific parsing
+    - content_based    # Content analysis routing
+
+# Environment-specific overrides (optional)
+environments:
+  development:
+    routing_functions:
+      route_project_discovery:
+        parameters:
+          threshold: 2  # Faster transitions in dev
+      
+  production:
+    routing_functions:
+      route_project_discovery:
+        parameters:
+          threshold: 6  # More thorough in production
+          
+  demo:
+    routing_functions:
+      route_project_discovery:
+        parameters:
+          threshold: 1  # Very fast for demos
